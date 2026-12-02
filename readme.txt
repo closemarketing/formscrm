@@ -270,7 +270,7 @@ WordPress installation and then activate the Plugin from Plugins page.
 
 == Changelog ==
 
-= 4.4.7 =
+= n.e.x.t =
 * Fixed: Clientify contacts could be reassigned to the API key's user when a form updated or merged them through the v2 API without an owner (reported on some accounts). FormsCRM now reads the existing contact's owner (by its id when the contact is known, otherwise by exact email) and sends it back. An owner mapped in the form still takes precedence.
 * Added: `formscrm_clientify_api_version` filter to pin the Clientify API version (`v1` or `v2`) instead of relying on auto-detection.
 
