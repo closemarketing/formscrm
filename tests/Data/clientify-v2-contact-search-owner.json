@@ -1,0 +1,21 @@
+{
+	"count": 1,
+	"next": null,
+	"previous": null,
+	"results": [
+		{
+			"id": 1001,
+			"owner": "sales@example.com",
+			"email": null,
+			"emails": [
+				{
+					"id": 2001,
+					"type": 4,
+					"email": "owned@example.com",
+					"is_hard_bounce": false,
+					"double_optin": null
+				}
+			]
+		}
+	]
+}

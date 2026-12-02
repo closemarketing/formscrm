@@ -270,6 +270,10 @@ WordPress installation and then activate the Plugin from Plugins page.
 
 == Changelog ==
 
+= n.e.x.t =
+* Fixed: Clientify contacts could be reassigned to the API key's user when a form updated or merged them through the v2 API without an owner (reported on some accounts). FormsCRM now reads the existing contact's owner (by its id when the contact is known, otherwise by exact email) and sends it back. An owner mapped in the form still takes precedence.
+* Added: `formscrm_clientify_api_version` filter to pin the Clientify API version (`v1` or `v2`) instead of relying on auto-detection.
+
 = 4.4.6 =
 * Fixed: Gravity Forms feed settings no longer stop with a fatal error ("Cannot access offset of type string on string") when the CRM returns an error instead of its field list (e.g. invalid API key). The field map is shown empty and the CRM error is written to the PHP error log.
 * Added: CRM columns in the Gravity Forms entries list. For every CRM connected to a form, a status column and a contact ID column show the result of the latest send, resend or automatic retry. Nothing is shown by default: each column is added manually from Gravity Forms' own column selector (gear icon of the entries list). The columns are offered for every CRM connected through the form's feeds, and entries sent before this version are filled in automatically from their FormsCRM notes the first time they are listed.
