@@ -130,6 +130,10 @@ class ClientifyTests extends WP_UnitTestCase {
 			if ( false !== strpos( $url, 'query=test%40example.com' ) ) {
 				return $this->restricted_results_response( $url, $is_v2_base, array( array( 'id' => 'contact-123', 'first_name' => 'John', 'email' => 'test@example.com' ) ) );
 			}
+			// Existing contact assigned to a salesperson other than the API key's user (issue #306).
+			if ( false !== strpos( $url, 'query=owned%40example.com' ) ) {
+				return $this->restricted_results_response( $url, $is_v2_base, array( array( 'id' => 'contact-owned', 'email' => 'owned@example.com', 'owner' => 'sales@example.com' ) ) );
+			}
 			// Search found existing contact by NIF/DNI. Confirmed against the real
 			// Clientify API: it does NOT support filtering by
 			// taxpayer_identification_number as a literal query param — only the
@@ -1486,5 +1490,131 @@ class ClientifyTests extends WP_UnitTestCase {
 		$this->assertCount( 1, $calls, 'v2 must fail immediately on 504, no api.clientify.com retry.' );
 		$this->assertIsArray( $result );
 		$this->assertSame( 'error', $result['status'] );
+	}
+
+	// -------------------------------------------------------------------------
+	// Owner preservation and API version pinning (issue #306).
+	// -------------------------------------------------------------------------
+
+	/**
+	 * v2: updating an existing contact sends its current owner back, so Clientify
+	 * doesn't reassign it to the API key's user.
+	 */
+	public function test_create_entry_v2_update_keeps_existing_owner() {
+		$this->settings['fc_crm_merge_entry'] = 'email';
+		$this->crm_clientify->login( $this->settings );
+
+		$entry_data = array(
+			array( 'name' => 'first_name', 'value' => 'Owned' ),
+			array( 'name' => 'email', 'value' => 'owned@example.com' ),
+		);
+
+		$result = $this->crm_clientify->create_entry( $this->settings, $entry_data );
+
+		$this->assertSame( 'ok', $result['status'] );
+		$this->assertSame( 'contact-owned', $result['id'] );
+		$this->assertSame( 'sales@example.com', $this->last_contact_body['owner'] );
+	}
+
+	/**
+	 * v2: a POST that Clientify merges by email server-side (merge field other than
+	 * email, no match on it) also keeps the existing owner.
+	 */
+	public function test_create_entry_v2_server_side_merge_keeps_existing_owner() {
+		$this->settings['fc_crm_merge_entry'] = 'phone';
+		$this->crm_clientify->login( $this->settings );
+
+		$entry_data = array(
+			array( 'name' => 'first_name', 'value' => 'Owned' ),
+			array( 'name' => 'email', 'value' => 'owned@example.com' ),
+			array( 'name' => 'phone', 'value' => '600000000' ),
+		);
+
+		$this->crm_clientify->create_entry( $this->settings, $entry_data );
+
+		$this->assertSame( 'sales@example.com', $this->last_contact_body['owner'] );
+	}
+
+	/**
+	 * An owner mapped in the form always wins over the existing one.
+	 */
+	public function test_create_entry_v2_mapped_owner_is_not_overridden() {
+		$this->settings['fc_crm_merge_entry'] = 'email';
+		$this->crm_clientify->login( $this->settings );
+
+		$entry_data = array(
+			array( 'name' => 'email', 'value' => 'owned@example.com' ),
+			array( 'name' => 'owner', 'value' => 'other@example.com' ),
+		);
+
+		$this->crm_clientify->create_entry( $this->settings, $entry_data );
+
+		$this->assertSame( 'other@example.com', $this->last_contact_body['owner'] );
+	}
+
+	/**
+	 * A brand-new contact gets no owner injected.
+	 */
+	public function test_create_entry_v2_new_contact_has_no_owner() {
+		$this->settings['fc_crm_merge_entry'] = 'email';
+		$this->crm_clientify->login( $this->settings );
+
+		$entry_data = array(
+			array( 'name' => 'email', 'value' => 'alice@example.com' ),
+		);
+
+		$this->crm_clientify->create_entry( $this->settings, $entry_data );
+
+		$this->assertArrayNotHasKey( 'owner', $this->last_contact_body );
+	}
+
+	/**
+	 * v1 keeps the owner on its own, so no owner is injected.
+	 */
+	public function test_create_entry_v1_update_does_not_inject_owner() {
+		$this->mock_api_mode                  = 'v1_via_account_status';
+		$this->settings['fc_crm_merge_entry'] = 'email';
+		$this->crm_clientify->login( $this->settings );
+
+		$entry_data = array(
+			array( 'name' => 'email', 'value' => 'owned@example.com' ),
+		);
+
+		$this->crm_clientify->create_entry( $this->settings, $entry_data );
+
+		$this->assertArrayNotHasKey( 'owner', $this->last_contact_body );
+	}
+
+	/**
+	 * The formscrm_clientify_api_version filter pins the API version.
+	 */
+	public function test_login_api_version_can_be_pinned_by_filter() {
+		$pin = function () {
+			return 'v1';
+		};
+		add_filter( 'formscrm_clientify_api_version', $pin );
+
+		$login = $this->crm_clientify->login( $this->settings );
+
+		remove_filter( 'formscrm_clientify_api_version', $pin );
+
+		$this->assertSame( 'ok', $login['status'] );
+		$this->assertStringContainsString( 'v1', $login['message'] );
+	}
+
+	/**
+	 * An invalid value from the filter is ignored.
+	 */
+	public function test_login_api_version_filter_ignores_invalid_value() {
+		$pin = function () {
+			return 'v3';
+		};
+		add_filter( 'formscrm_clientify_api_version', $pin );
+
+		$login = $this->crm_clientify->login( $this->settings );
+
+		remove_filter( 'formscrm_clientify_api_version', $pin );
+
+		$this->assertStringContainsString( 'v2', $login['message'] );
 	}
 }

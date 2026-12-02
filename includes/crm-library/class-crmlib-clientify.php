@@ -61,11 +61,15 @@ class CRMLIB_Clientify extends CRMLIB_Abstract {
 		// Try v2 first.
 		$result = $this->request( 'me/', array( 'fields' => 'id,username,account_status' ), $apikey, 'GET' );
 		if ( 'ok' === strtolower( $result['status'] ) && ! empty( $result['data']['id'] ) ) {
+			// Clientify no longer returns account_status in me/, so an absent value
+			// means "unknown", not "v2". v2 stays the default, and sites can pin the
+			// version with the formscrm_clientify_api_version filter.
 			if ( isset( $result['data']['account_status'] ) && 'client_1_0' === $result['data']['account_status'] ) {
 				$this->api_version = 'v1';
 			} else {
 				$this->api_version = 'v2';
 			}
+			$this->api_version = $this->filter_api_version( $this->api_version, $settings );
 
 			return array(
 				'status'  => 'ok',
@@ -1300,13 +1304,16 @@ class CRMLIB_Clientify extends CRMLIB_Abstract {
 
 		if ( null !== $entry_id ) {
 			// Entry exists: update.
+			$this->preserve_existing_owner( $endpoint, $data_array, $apikey, $entry_id );
 			$result             = $this->request( $endpoint . $entry_id . '/', $this->contact, $apikey, 'PATCH', $this->api_version );
 			$result['action']   = 'updated';
 			$result['strategy'] = $search_field . ': ' . $search_value;
 			return $result;
 		}
 
-		// No (exact) match found: create.
+		// No (exact) match found: create. Without force_insert, the v2 API merges
+		// by email server-side, so keep the owner of an existing contact.
+		$this->preserve_existing_owner( $endpoint, $data_array, $apikey );
 		$contact_to_update = $this->contact;
 		$this->apply_create_only_defaults();
 		$result             = $this->request( $endpoint, $this->contact, $apikey, 'POST', $this->api_version );
@@ -1364,6 +1371,97 @@ class CRMLIB_Clientify extends CRMLIB_Abstract {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Filters the Clientify API version used for the connection.
+	 *
+	 * @param string $api_version Detected API version: 'v1' or 'v2'.
+	 * @param array  $settings    Connection settings.
+	 * @return string
+	 */
+	private function filter_api_version( string $api_version, array $settings ): string {
+		/**
+		 * Filters the Clientify API version. Lets a site pin 'v1' or 'v2' instead of
+		 * relying on the auto-detection, which depends on a field Clientify no longer
+		 * returns. Any other value is ignored.
+		 *
+		 * Example: add_filter( 'formscrm_clientify_api_version', fn() => 'v1' );
+		 *
+		 * @param string $api_version Detected API version.
+		 * @param array  $settings    Connection settings.
+		 */
+		$filtered = apply_filters( 'formscrm_clientify_api_version', $api_version, $settings );
+
+		return in_array( $filtered, array( 'v1', 'v2' ), true ) ? $filtered : $api_version;
+	}
+
+	/**
+	 * Keeps the owner of an existing contact when writing to it through the v2 API.
+	 *
+	 * When v2 merges or updates a contact and no owner is sent, Clientify reassigns
+	 * it to the user that owns the API key. Sending the current owner back keeps it.
+	 * Does nothing when the form maps an owner, on v1, for companies, or when the
+	 * contact can't be identified by a single exact email match.
+	 *
+	 * @param string          $endpoint   Module endpoint with trailing slash (e.g. 'contacts/').
+	 * @param array           $data_array Submitted values keyed by CRM field name.
+	 * @param string          $apikey     API authentication token.
+	 * @param string|int|null $entry_id   Id of the contact being updated, when known.
+	 */
+	private function preserve_existing_owner( string $endpoint, array $data_array, string $apikey, $entry_id = null ): void {
+		if ( 'v2' !== $this->api_version || 'contacts/' !== $endpoint ) {
+			return;
+		}
+
+		if ( isset( $this->contact['owner'] ) && '' !== trim( (string) $this->contact['owner'] ) ) {
+			return;
+		}
+
+		$email = isset( $data_array['email'] ) ? trim( (string) $data_array['email'] ) : '';
+		if ( '' === $email ) {
+			return;
+		}
+
+		$search = $this->request(
+			$endpoint,
+			array(
+				'query'  => $email,
+				'fields' => 'id,email,emails,owner',
+			),
+			$apikey,
+			'GET',
+			$this->api_version
+		);
+		if ( 'ok' !== $search['status'] || empty( $search['data']['results'] ) || ! is_array( $search['data']['results'] ) ) {
+			return;
+		}
+
+		$matches = array();
+		foreach ( $search['data']['results'] as $entry ) {
+			if ( ! is_array( $entry ) ) {
+				continue;
+			}
+			if ( $this->entry_field_matches( $entry, 'email', $email ) || $this->entry_emails_array_matches( $entry, $email ) ) {
+				$matches[] = $entry;
+			}
+		}
+
+		$contact = null;
+		if ( null !== $entry_id ) {
+			foreach ( $matches as $entry ) {
+				if ( isset( $entry['id'] ) && (string) $entry_id === (string) $entry['id'] ) {
+					$contact = $entry;
+					break;
+				}
+			}
+		} elseif ( 1 === count( $matches ) ) {
+			$contact = $matches[0];
+		}
+
+		if ( null !== $contact && isset( $contact['owner'] ) && is_scalar( $contact['owner'] ) && '' !== trim( (string) $contact['owner'] ) ) {
+			$this->contact['owner'] = $contact['owner'];
+		}
 	}
 
 	/**
