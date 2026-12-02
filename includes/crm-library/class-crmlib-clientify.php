@@ -1399,10 +1399,10 @@ class CRMLIB_Clientify extends CRMLIB_Abstract {
 	/**
 	 * Keeps the owner of an existing contact when writing to it through the v2 API.
 	 *
-	 * When v2 merges or updates a contact and no owner is sent, Clientify reassigns
-	 * it to the user that owns the API key. Sending the current owner back keeps it.
-	 * Does nothing when the form maps an owner, on v1, for companies, or when the
-	 * contact can't be identified by a single exact email match.
+	 * Some accounts report that v2 reassigns a merged or updated contact to the API
+	 * key's user when no owner is sent. Sending the current owner back keeps it. The
+	 * owner is read by id when the contact is known, otherwise by a single exact
+	 * email match. Does nothing when the form maps an owner, on v1 or for companies.
 	 *
 	 * @param string          $endpoint   Module endpoint with trailing slash (e.g. 'contacts/').
 	 * @param array           $data_array Submitted values keyed by CRM field name.
@@ -1418,9 +1418,36 @@ class CRMLIB_Clientify extends CRMLIB_Abstract {
 			return;
 		}
 
+		$contact = null;
+
+		if ( null !== $entry_id ) {
+			// The contact is known: read its owner directly, whatever email was submitted.
+			$detail = $this->request( $endpoint . $entry_id . '/', array( 'fields' => 'id,owner' ), $apikey, 'GET', $this->api_version );
+			if ( 'ok' === $detail['status'] && is_array( $detail['data'] ) ) {
+				$contact = $detail['data'];
+			}
+		} else {
+			$contact = $this->find_contact_by_exact_email( $endpoint, $data_array, $apikey );
+		}
+
+		if ( null !== $contact && isset( $contact['owner'] ) && is_scalar( $contact['owner'] ) && '' !== trim( (string) $contact['owner'] ) ) {
+			$this->contact['owner'] = $contact['owner'];
+		}
+	}
+
+	/**
+	 * Finds the single contact whose email exactly matches the submitted one,
+	 * returning its id and owner, or null when there is none or more than one.
+	 *
+	 * @param string $endpoint   Module endpoint with trailing slash (e.g. 'contacts/').
+	 * @param array  $data_array Submitted values keyed by CRM field name.
+	 * @param string $apikey     API authentication token.
+	 * @return array|null
+	 */
+	private function find_contact_by_exact_email( string $endpoint, array $data_array, string $apikey ) {
 		$email = isset( $data_array['email'] ) ? trim( (string) $data_array['email'] ) : '';
 		if ( '' === $email ) {
-			return;
+			return null;
 		}
 
 		$search = $this->request(
@@ -1434,7 +1461,7 @@ class CRMLIB_Clientify extends CRMLIB_Abstract {
 			$this->api_version
 		);
 		if ( 'ok' !== $search['status'] || empty( $search['data']['results'] ) || ! is_array( $search['data']['results'] ) ) {
-			return;
+			return null;
 		}
 
 		$matches = array();
@@ -1447,21 +1474,7 @@ class CRMLIB_Clientify extends CRMLIB_Abstract {
 			}
 		}
 
-		$contact = null;
-		if ( null !== $entry_id ) {
-			foreach ( $matches as $entry ) {
-				if ( isset( $entry['id'] ) && (string) $entry_id === (string) $entry['id'] ) {
-					$contact = $entry;
-					break;
-				}
-			}
-		} elseif ( 1 === count( $matches ) ) {
-			$contact = $matches[0];
-		}
-
-		if ( null !== $contact && isset( $contact['owner'] ) && is_scalar( $contact['owner'] ) && '' !== trim( (string) $contact['owner'] ) ) {
-			$this->contact['owner'] = $contact['owner'];
-		}
+		return 1 === count( $matches ) ? $matches[0] : null;
 	}
 
 	/**

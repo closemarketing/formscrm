@@ -119,6 +119,11 @@ class ClientifyTests extends WP_UnitTestCase {
 			return $this->response( 404, '{"detail":"Not found."}' );
 		}
 
+		// v2 contact detail, used to read the owner of a known contact (issue #306).
+		if ( $is_v2_base && false !== strpos( $url, 'contacts/1001/' ) && 'GET' === $r['method'] ) {
+			return $this->response( 200, file_get_contents( UNIT_TESTS_DATA_PLUGIN_DIR . 'clientify-v2-contact-detail-owner.json' ) );
+		}
+
 		// Search endpoint (GET contacts/companies with query).
 		if ( false !== strpos( $url, 'contacts/' ) && 'GET' === $r['method'] && false === strpos( $url, 'contacts/deals' ) ) {
 			// The v2 API rejects any GET request without a `fields` param. Real
@@ -131,8 +136,14 @@ class ClientifyTests extends WP_UnitTestCase {
 				return $this->restricted_results_response( $url, $is_v2_base, array( array( 'id' => 'contact-123', 'first_name' => 'John', 'email' => 'test@example.com' ) ) );
 			}
 			// Existing contact assigned to a salesperson other than the API key's user (issue #306).
+			// Shape taken from the real v2 API: the email lives in 'emails', 'email' is null.
 			if ( false !== strpos( $url, 'query=owned%40example.com' ) ) {
-				return $this->restricted_results_response( $url, $is_v2_base, array( array( 'id' => 'contact-owned', 'email' => 'owned@example.com', 'owner' => 'sales@example.com' ) ) );
+				$fixture = json_decode( file_get_contents( UNIT_TESTS_DATA_PLUGIN_DIR . 'clientify-v2-contact-search-owner.json' ), true );
+				return $this->restricted_results_response( $url, $is_v2_base, $fixture['results'] );
+			}
+			// Same contact found by phone, so its id is known.
+			if ( false !== strpos( $url, 'phone=611111111' ) ) {
+				return $this->restricted_results_response( $url, $is_v2_base, array( array( 'id' => 1001, 'phone' => '611111111' ) ) );
 			}
 			// Search found existing contact by NIF/DNI. Confirmed against the real
 			// Clientify API: it does NOT support filtering by
@@ -233,6 +244,9 @@ class ClientifyTests extends WP_UnitTestCase {
 			$this->last_contact_body = json_decode( $r['body'], true );
 			if ( preg_match( '#contacts/(contact-79[1-5])/#', $url, $patched ) ) {
 				return $this->response( 200, wp_json_encode( array( 'id' => $patched[1], 'updated' => true ) ) );
+			}
+			if ( false !== strpos( $url, 'contacts/1001/' ) ) {
+				return $this->response( 200, '{"id":1001,"owner_name":"Sales","first_name":"Owned"}' );
 			}
 			if ( false !== strpos( $url, 'contacts/contact-790/' ) ) {
 				return $this->response( 200, '{"id":"contact-790","first_name":"Marta","updated":true}' );
@@ -1512,7 +1526,7 @@ class ClientifyTests extends WP_UnitTestCase {
 		$result = $this->crm_clientify->create_entry( $this->settings, $entry_data );
 
 		$this->assertSame( 'ok', $result['status'] );
-		$this->assertSame( 'contact-owned', $result['id'] );
+		$this->assertSame( 1001, $result['id'] );
 		$this->assertSame( 'sales@example.com', $this->last_contact_body['owner'] );
 	}
 
@@ -1532,6 +1546,25 @@ class ClientifyTests extends WP_UnitTestCase {
 
 		$this->crm_clientify->create_entry( $this->settings, $entry_data );
 
+		$this->assertSame( 'sales@example.com', $this->last_contact_body['owner'] );
+	}
+
+	/**
+	 * v2: a contact found by another field (phone) keeps its owner even when the
+	 * submission has no email: the owner is read from the contact by its id.
+	 */
+	public function test_create_entry_v2_update_by_phone_without_email_keeps_owner() {
+		$this->settings['fc_crm_merge_entry'] = 'phone';
+		$this->crm_clientify->login( $this->settings );
+
+		$entry_data = array(
+			array( 'name' => 'first_name', 'value' => 'Owned' ),
+			array( 'name' => 'phone', 'value' => '611111111' ),
+		);
+
+		$result = $this->crm_clientify->create_entry( $this->settings, $entry_data );
+
+		$this->assertSame( 1001, $result['id'] );
 		$this->assertSame( 'sales@example.com', $this->last_contact_body['owner'] );
 	}
 
