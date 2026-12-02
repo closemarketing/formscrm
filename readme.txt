@@ -270,6 +270,9 @@ WordPress installation and then activate the Plugin from Plugins page.
 
 == Changelog ==
 
+= 4.4.7 =
+* Added: Support for Avada Forms (Avada Builder). Connect each form to a CRM from Settings > FormsCRM Avada: choose the CRM and module and map the CRM fields to the form fields (or to a fixed value with `{id:field}` placeholders). The submission is sent from Avada's own `fusion_form_submission_data` action, and a CRM failure is logged in the FormsCRM error log without affecting the form. It loads only when Avada Builder is active. Credentials are stored per form, like Contact Form 7.
+
 = 4.4.6 =
 * Fixed: Gravity Forms feed settings no longer stop with a fatal error ("Cannot access offset of type string on string") when the CRM returns an error instead of its field list (e.g. invalid API key). The field map is shown empty and the CRM error is written to the PHP error log.
 * Added: CRM columns in the Gravity Forms entries list. For every CRM connected to a form, a status column and a contact ID column show the result of the latest send, resend or automatic retry. Nothing is shown by default: each column is added manually from Gravity Forms' own column selector (gear icon of the entries list). The columns are offered for every CRM connected through the form's feeds, and entries sent before this version are filled in automatically from their FormsCRM notes the first time they are listed.

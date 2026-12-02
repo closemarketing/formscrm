@@ -90,6 +90,17 @@ if ( is_plugin_active( 'wpforms/wpforms.php' ) && ! class_exists( 'FormsCRM_WPFo
 	}
 }
 
+// Avada Forms (Avada Builder). The plugin loads after FormsCRM, so check once all are loaded.
+add_action(
+	'plugins_loaded',
+	function () {
+		if ( defined( 'FUSION_BUILDER_VERSION' ) && ! class_exists( 'FormsCRM_AvadaForms' ) ) {
+			require_once 'class-avadaforms.php';
+		}
+	},
+	20
+);
+
 // Elementor.
 if ( is_plugin_active( 'elementor/elementor.php' ) ) {
 	require_once 'elementor-ajax.php';
