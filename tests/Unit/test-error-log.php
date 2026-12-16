@@ -583,6 +583,35 @@ class ErrorLogTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The details row spans every column of the table.
+	 */
+	public function test_details_row_spans_all_columns() {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $user_id );
+
+		$this->error_log->insert_log(
+			'odoo',
+			'Test error',
+			array(
+				array(
+					'name'  => 'email',
+					'value' => 'ana@example.com',
+				),
+			)
+		);
+
+		ob_start();
+		( new FORMSCRM_Error_Log_Page() )->render_error_log_page();
+		$html = ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '/<thead>(.*?)<\/thead>/s', $html, $thead ) );
+		$columns = preg_match_all( '/<th[\s>]/', $thead[1] );
+
+		$this->assertSame( 1, preg_match( '/<td colspan="(\d+)" class="fcrm-details-cell">/', $html, $colspan ) );
+		$this->assertSame( $columns, (int) $colspan[1] );
+	}
+
+	/**
 	 * JSON export decodes lead data and the JSON request.
 	 */
 	public function test_get_log_export_data_decodes_json_columns() {

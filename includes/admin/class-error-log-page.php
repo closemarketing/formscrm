@@ -341,7 +341,7 @@ if ( ! class_exists( 'FORMSCRM_Error_Log_Page' ) ) {
 
 										<!-- Details Row (Hidden by default) -->
 										<tr class="fcrm-log-details" id="fcrm-details-<?php echo esc_attr( $log->id ); ?>">
-											<td colspan="8" class="fcrm-details-cell">
+											<td colspan="9" class="fcrm-details-cell">
 												<div class="fcrm-details-grid">
 													<!-- Lead Data -->
 													<div class="fcrm-details-section">

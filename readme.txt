@@ -272,6 +272,7 @@ WordPress installation and then activate the Plugin from Plugins page.
 
 = n.e.x.t =
 * Added: "Download JSON" button on each entry of the Error Log. It downloads the full entry (error, form, lead data, API URL and JSON request) as a JSON file to share with support. Only administrators can download it. New `formscrm_error_log_export_data` filter to change the exported data.
+* Fixed: the details row of the Error Log now spans the full table width. It stopped one column short since the selection checkbox column was added, leaving the Actions column empty.
 * Fixed: Clientify contacts could be reassigned to the API key's user when a form updated or merged them through the v2 API without an owner (reported on some accounts). FormsCRM now reads the existing contact's owner (by its id when the contact is known, otherwise by exact email) and sends it back. An owner mapped in the form still takes precedence.
 * Added: `formscrm_clientify_api_version` filter to pin the Clientify API version (`v1` or `v2`) instead of relying on auto-detection.
 
