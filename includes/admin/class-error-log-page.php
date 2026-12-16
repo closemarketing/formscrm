@@ -323,6 +323,12 @@ if ( ! class_exists( 'FORMSCRM_Error_Log_Page' ) ) {
 												>
 													<?php esc_html_e( 'Details', 'formscrm' ); ?>
 												</button>
+												<a
+													href="<?php echo esc_url( $formscrm_error_log->get_download_url( $log->id ) ); ?>"
+													class="fcrm-button fcrm-button-small fcrm-button-secondary fcrm-download-log-btn"
+												>
+													<?php esc_html_e( 'Download JSON', 'formscrm' ); ?>
+												</a>
 												<button 
 													type="button" 
 													class="fcrm-button fcrm-button-small fcrm-button-danger fcrm-delete-log-btn"
@@ -335,7 +341,7 @@ if ( ! class_exists( 'FORMSCRM_Error_Log_Page' ) ) {
 
 										<!-- Details Row (Hidden by default) -->
 										<tr class="fcrm-log-details" id="fcrm-details-<?php echo esc_attr( $log->id ); ?>">
-											<td colspan="8" class="fcrm-details-cell">
+											<td colspan="9" class="fcrm-details-cell">
 												<div class="fcrm-details-grid">
 													<!-- Lead Data -->
 													<div class="fcrm-details-section">

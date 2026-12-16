@@ -581,4 +581,128 @@ class ErrorLogTest extends WP_UnitTestCase {
 	public function test_error_log_page_class_exists() {
 		$this->assertTrue( class_exists( 'FORMSCRM_Error_Log_Page' ) );
 	}
+
+	/**
+	 * The details row spans every column of the table.
+	 */
+	public function test_details_row_spans_all_columns() {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $user_id );
+
+		$this->error_log->insert_log(
+			'odoo',
+			'Test error',
+			array(
+				array(
+					'name'  => 'email',
+					'value' => 'ana@example.com',
+				),
+			)
+		);
+
+		ob_start();
+		( new FORMSCRM_Error_Log_Page() )->render_error_log_page();
+		$html = ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '/<thead>(.*?)<\/thead>/s', $html, $thead ) );
+		$columns = preg_match_all( '/<th[\s>]/', $thead[1] );
+
+		$this->assertSame( 1, preg_match( '/<td colspan="(\d+)" class="fcrm-details-cell">/', $html, $colspan ) );
+		$this->assertSame( $columns, (int) $colspan[1] );
+	}
+
+	/**
+	 * JSON export decodes lead data and the JSON request.
+	 */
+	public function test_get_log_export_data_decodes_json_columns() {
+		$log_id = $this->error_log->insert_log(
+			'odoo',
+			"Error in create entry 'int' object is not iterable",
+			array(
+				array(
+					'name'  => 'email',
+					'value' => 'ana@example.com',
+				),
+				array(
+					'name'  => 'list_ids',
+					'value' => '1',
+				),
+			),
+			'https://odoo.example.com/jsonrpc',
+			'{"list_ids":1}',
+			array( 'form_name' => 'Newsletter' )
+		);
+
+		$data = $this->error_log->get_log_export_data( $this->error_log->get_log( $log_id ) );
+
+		$this->assertSame( (string) $log_id, (string) $data['id'] );
+		$this->assertSame( 'odoo', $data['crm_type'] );
+		$this->assertSame( "Error in create entry 'int' object is not iterable", $data['error_message'] );
+		$this->assertSame( 'Newsletter', $data['form_name'] );
+		$this->assertSame( 'list_ids', $data['lead_data'][1]['name'] );
+		$this->assertSame( array( 'list_ids' => 1 ), $data['json_request'] );
+		$this->assertNotFalse( wp_json_encode( $data ) );
+	}
+
+	/**
+	 * Columns that are not valid JSON are exported as text.
+	 */
+	public function test_get_log_export_data_keeps_invalid_json_as_text() {
+		$log = (object) array(
+			'id'           => 7,
+			'lead_data'    => 'not json',
+			'json_request' => null,
+		);
+
+		$data = $this->error_log->get_log_export_data( $log );
+
+		$this->assertSame( 'not json', $data['lead_data'] );
+		$this->assertNull( $data['json_request'] );
+	}
+
+	/**
+	 * Download URL points to admin-post with a nonce for that log.
+	 */
+	public function test_get_download_url_has_action_and_valid_nonce() {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $user_id );
+
+		$url = $this->error_log->get_download_url( 12 );
+		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+
+		$this->assertStringContainsString( 'admin-post.php', $url );
+		$this->assertSame( 'formscrm_download_error_log', $query['action'] );
+		$this->assertSame( '12', $query['log_id'] );
+		$this->assertSame( 1, wp_verify_nonce( $query['_wpnonce'], 'formscrm_download_error_log_12' ) );
+		$this->assertFalse( wp_verify_nonce( $query['_wpnonce'], 'formscrm_download_error_log_13' ) );
+	}
+
+	/**
+	 * Users without manage_options cannot download a log.
+	 */
+	public function test_download_log_json_requires_manage_options() {
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		wp_set_current_user( $user_id );
+
+		$this->expectException( 'WPDieException' );
+		$this->error_log->download_log_json();
+	}
+
+	/**
+	 * A download without a valid nonce is rejected.
+	 */
+	public function test_download_log_json_requires_nonce() {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $user_id );
+
+		$_GET['log_id']      = '3';
+		$_REQUEST['_wpnonce'] = 'invalid';
+
+		try {
+			$this->expectException( 'WPDieException' );
+			$this->error_log->download_log_json();
+		} finally {
+			unset( $_GET['log_id'], $_REQUEST['_wpnonce'] );
+		}
+	}
 }
