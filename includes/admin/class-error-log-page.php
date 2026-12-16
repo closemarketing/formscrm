@@ -323,6 +323,12 @@ if ( ! class_exists( 'FORMSCRM_Error_Log_Page' ) ) {
 												>
 													<?php esc_html_e( 'Details', 'formscrm' ); ?>
 												</button>
+												<a
+													href="<?php echo esc_url( $formscrm_error_log->get_download_url( $log->id ) ); ?>"
+													class="fcrm-button fcrm-button-small fcrm-button-secondary fcrm-download-log-btn"
+												>
+													<?php esc_html_e( 'Download JSON', 'formscrm' ); ?>
+												</a>
 												<button 
 													type="button" 
 													class="fcrm-button fcrm-button-small fcrm-button-danger fcrm-delete-log-btn"

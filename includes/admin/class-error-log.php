@@ -52,6 +52,7 @@ if ( ! class_exists( 'FORMSCRM_Error_Log' ) ) {
 			add_action( 'wp_ajax_formscrm_bulk_delete_logs', array( $this, 'ajax_bulk_delete_logs' ) );
 			add_action( 'wp_ajax_formscrm_bulk_resend_logs', array( $this, 'ajax_bulk_resend_logs' ) );
 			add_action( 'wp_ajax_formscrm_cancel_all_retries', array( $this, 'ajax_cancel_all_scheduled_retries' ) );
+			add_action( 'admin_post_formscrm_download_error_log', array( $this, 'download_log_json' ) );
 
 			// Hook for automatic retry via Action Scheduler.
 			add_action( 'formscrm_retry_failed_entry', array( $this, 'retry_failed_entry' ), 10, 1 );
@@ -615,6 +616,87 @@ if ( ! class_exists( 'FORMSCRM_Error_Log' ) ) {
 			} else {
 				wp_send_json_error( array( 'message' => __( 'Failed to clear logs', 'formscrm' ) ) );
 			}
+		}
+
+		/**
+		 * Builds the data of one log entry for the JSON download.
+		 *
+		 * Lead data and the JSON request are decoded when they hold valid JSON, so
+		 * the file is readable and can be shared with support as is.
+		 *
+		 * @param object $log Error log row.
+		 * @return array
+		 */
+		public function get_log_export_data( $log ) {
+			$data = (array) $log;
+
+			foreach ( array( 'lead_data', 'json_request' ) as $field ) {
+				if ( empty( $data[ $field ] ) || ! is_string( $data[ $field ] ) ) {
+					continue;
+				}
+
+				$decoded = json_decode( $data[ $field ], true );
+				if ( JSON_ERROR_NONE === json_last_error() ) {
+					$data[ $field ] = $decoded;
+				}
+			}
+
+			/**
+			 * Filters the data of an error log entry before it is downloaded as JSON.
+			 *
+			 * @param array  $data Log entry data.
+			 * @param object $log  Error log row.
+			 */
+			return apply_filters( 'formscrm_error_log_export_data', $data, $log );
+		}
+
+		/**
+		 * Returns the URL that downloads one log entry as JSON.
+		 *
+		 * @param int $log_id Log ID.
+		 * @return string
+		 */
+		public function get_download_url( $log_id ) {
+			$log_id = absint( $log_id );
+
+			return add_query_arg(
+				array(
+					'action'   => 'formscrm_download_error_log',
+					'log_id'   => $log_id,
+					'_wpnonce' => wp_create_nonce( 'formscrm_download_error_log_' . $log_id ),
+				),
+				admin_url( 'admin-post.php' )
+			);
+		}
+
+		/**
+		 * Downloads one log entry as a JSON file (admin-post handler).
+		 *
+		 * @return void
+		 */
+		public function download_log_json() {
+			if ( ! current_user_can( 'manage_options' ) ) {
+				wp_die( esc_html__( 'Permission denied', 'formscrm' ), '', array( 'response' => 403 ) );
+			}
+
+			$log_id = isset( $_GET['log_id'] ) ? absint( $_GET['log_id'] ) : 0;
+
+			check_admin_referer( 'formscrm_download_error_log_' . $log_id );
+
+			$log = $log_id ? $this->get_log( $log_id ) : null;
+			if ( ! $log ) {
+				wp_die( esc_html__( 'Log not found', 'formscrm' ), '', array( 'response' => 404 ) );
+			}
+
+			$json = wp_json_encode( $this->get_log_export_data( $log ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+
+			nocache_headers();
+			header( 'Content-Type: application/json; charset=utf-8' );
+			header( 'Content-Disposition: attachment; filename="formscrm-error-log-' . $log_id . '.json"' );
+			header( 'X-Content-Type-Options: nosniff' );
+
+			echo $json; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON file download, not HTML.
+			exit;
 		}
 
 		/**
