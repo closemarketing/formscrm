@@ -1027,6 +1027,42 @@ if ( ! function_exists( 'formscrm_gf_get_label_by_value' ) ) {
 	}
 }
 
+if ( ! function_exists( 'formscrm_gf_custom_value_meta_key' ) ) {
+	/**
+	 * Returns the feed meta key that stores the custom (fixed) value of a mapped CRM field.
+	 *
+	 * Uses a "{field}Custom_" prefix instead of "{field}_" so the stored values
+	 * are not returned by GFAddOn::get_field_map_fields() as mapped fields.
+	 *
+	 * @param string $field_name Field map setting name (e.g. "listFields").
+	 * @param string $key        CRM field key.
+	 * @return string Feed meta key.
+	 */
+	function formscrm_gf_custom_value_meta_key( $field_name, $key ) {
+		return $field_name . 'Custom_' . $key;
+	}
+}
+
+if ( ! function_exists( 'formscrm_gf_get_custom_value_template' ) ) {
+	/**
+	 * Returns the custom (fixed) value template saved in a feed for a CRM field.
+	 *
+	 * @param array  $feed       Gravity Forms feed.
+	 * @param string $key        CRM field key.
+	 * @param string $field_name Field map setting name.
+	 * @return string Custom value template, or empty string when not set.
+	 */
+	function formscrm_gf_get_custom_value_template( $feed, $key, $field_name = 'listFields' ) {
+		$meta_key = formscrm_gf_custom_value_meta_key( $field_name, $key );
+
+		if ( ! is_array( $feed ) || empty( $feed['meta'][ $meta_key ] ) || ! is_scalar( $feed['meta'][ $meta_key ] ) ) {
+			return '';
+		}
+
+		return (string) $feed['meta'][ $meta_key ];
+	}
+}
+
 if ( ! function_exists( 'formscrm_normalize_phone_number' ) ) {
 	/**
 	 * Normalizes a GravityForms Phone field value for CRM submission.
