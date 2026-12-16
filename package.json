@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@wordpress/scripts": "^37.3.0",
     "@wp-playground/cli": "^3.1.68",
     "fetch-cookie": "^3.1.0",
