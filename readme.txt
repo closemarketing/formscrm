@@ -4,8 +4,8 @@ Tags: gravityforms, wpforms, crm, vtiger, odoo
 Donate link: https://close.marketing/go/donate/
 Requires at least: 5.5
 Tested up to: 7.2
-Stable tag: 4.4.6
-Version: 4.4.6
+Stable tag: 4.5.0
+Version: 4.5.0
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -270,7 +270,7 @@ WordPress installation and then activate the Plugin from Plugins page.
 
 == Changelog ==
 
-= n.e.x.t =
+= 4.5.0 =
 * Added: "Download JSON" button on each entry of the Error Log. It downloads the full entry (error, form, lead data, API URL and JSON request) as a JSON file to share with support. Only administrators can download it. New `formscrm_error_log_export_data` filter to change the exported data.
 * Fixed: the details row of the Error Log now spans the full table width. It stopped one column short since the selection checkbox column was added, leaving the Actions column empty.
 * Fixed: Clientify contacts could be reassigned to the API key's user when a form updated or merged them through the v2 API without an owner (reported on some accounts). FormsCRM now reads the existing contact's owner (by its id when the contact is known, otherwise by exact email) and sends it back. An owner mapped in the form still takes precedence.
